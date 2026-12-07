@@ -14,4 +14,9 @@ import Testing
         #expect(updater.automaticChecks == false)
         #expect(updater.lastError != nil)
     }
+
+    @Test @MainActor func relaunchGateIsOffByDefault() {
+        let updater = SparkleUpdater(appName: "Test")
+        #expect(updater.relaunchGate == nil)
+    }
 }

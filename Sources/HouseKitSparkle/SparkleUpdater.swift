@@ -35,6 +35,14 @@ public final class SparkleUpdater: UpdateChecking {
     public let canInstall: Bool
     public let policyNote: String
 
+    /// Lets an app hold the install relaunch, for example while media plays.
+    /// Sparkle asks once the update is downloaded and ready to install. The
+    /// gate gets the new version and a `resume` block. It returns true to
+    /// hold the relaunch and calls `resume` later to run it, or returns false
+    /// to relaunch now (then it must not call `resume`). Nil, the default,
+    /// never holds. Call `resume` once, on the main actor.
+    @ObservationIgnored public var relaunchGate: (@MainActor (_ version: String?, _ resume: @escaping @MainActor () -> Void) -> Bool)?
+
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
     @ObservationIgnored private let bridge = DelegateBridge()
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -115,6 +123,10 @@ public final class SparkleUpdater: UpdateChecking {
         availableVersion = nil
     }
 
+    fileprivate func shouldHoldRelaunch(version: String?, resume: @escaping @MainActor () -> Void) -> Bool {
+        relaunchGate?(version, resume) ?? false
+    }
+
     fileprivate func finished(error: String?) {
         isChecking = false
         lastChecked = controller?.updater.lastUpdateCheckDate ?? Date()
@@ -179,6 +191,18 @@ private final class DelegateBridge: NSObject, SPUUpdaterDelegate, SPUStandardUse
             message = error.localizedDescription
         }
         MainActor.assumeIsolated { owner?.finished(error: message) }
+    }
+
+    func updater(
+        _ updater: SPUUpdater,
+        shouldPostponeRelaunchForUpdate item: SUAppcastItem,
+        untilInvokingBlock installHandler: @escaping () -> Void
+    ) -> Bool {
+        let version = item.displayVersionString
+        nonisolated(unsafe) let install = installHandler
+        return MainActor.assumeIsolated {
+            owner?.shouldHoldRelaunch(version: version) { install() } ?? false
+        }
     }
 
     // Menu-bar apps (LSUIElement) have no Dock icon. Sparkle then shows a
