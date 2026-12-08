@@ -312,6 +312,8 @@ jobs:
       - name: Release notes from CHANGELOG.md
         # No section, no release: the notes are what users read in Sparkle's
         # window and on the GitHub Release.
+        env:
+          PUBLISH: ${{ inputs.publish }}
         run: |
           set -euo pipefail
           [[ -f CHANGELOG.md ]] || { echo "::error::No CHANGELOG.md"; exit 1; }
@@ -324,6 +326,13 @@ jobs:
             found { print }
           ' CHANGELOG.md | sed -e '/./,$!d' > "$RUNNER_TEMP/notes.md"
           if [[ -z "$(tr -d '[:space:]' < "$RUNNER_TEMP/notes.md")" ]]; then
+            # A check run (publish off) of a version not cut yet has no
+            # section. Warn and go on, so the run still checks notarization.
+            if [[ "$PUBLISH" != "true" ]]; then
+              echo "::warning::CHANGELOG.md has no '## $APP_VERSION' section yet; a publish run needs one"
+              echo "Check run: no release notes." > "$RUNNER_TEMP/notes.md"
+              exit 0
+            fi
             echo "::error::CHANGELOG.md has no '## $APP_VERSION' section (or it is empty)"
             exit 1
           fi
