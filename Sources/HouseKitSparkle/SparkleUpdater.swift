@@ -66,6 +66,10 @@ public final class SparkleUpdater: UpdateChecking {
         guard canInstall else { return }
 
         bridge.owner = self
+        bridge.comparator = MarketingVersionComparator(
+            build: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+            marketing: installedVersion
+        )
         controller = SPUStandardUpdaterController(
             startingUpdater: true,
             updaterDelegate: bridge,
@@ -173,6 +177,19 @@ struct SparkleConfig {
 /// and passes plain values on.
 private final class DelegateBridge: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate, @unchecked Sendable {
     @MainActor weak var owner: SparkleUpdater?
+    var comparator: MarketingVersionComparator?
+
+    func updater(_ updater: SPUUpdater, didFinishLoading appcast: SUAppcast) {
+        comparator?.learn(appcast.items)
+    }
+
+    // Sparkle marks custom comparators deprecated because macOS compares
+    // builds by CFBundleVersion alone. Our build numbers depend on the
+    // checkout that built the app, so the marketing version must win here.
+    // See MarketingVersionComparator.
+    func versionComparator(for updater: SPUUpdater) -> (any SUVersionComparison)? {
+        comparator
+    }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         let version = item.displayVersionString

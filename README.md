@@ -38,7 +38,9 @@ here, tag a new release, then move each app's pin on purpose.
   switch, Check Now, Update to X. The checker must be `@Observable`.
 - `SparkleUpdater` (product `HouseKitSparkle`) — Sparkle behind
   `UpdateChecking`. An app adds `SUFeedURL` and `SUPublicEDKey` to its
-  Info.plist and creates one. Off outside /Applications.
+  Info.plist and creates one. Off outside /Applications. It compares the
+  marketing version first, so a local build with an odd build number still
+  gets the right offer.
   `StatusMenu.appendStandardTail(updates:)` adds "Check for Updates…".
 
 **Releases** — `.github/workflows/release-mac.yml` is the one release
