@@ -6,10 +6,14 @@ public struct SettingsPage {
     public let title: String
     public let symbol: String
     public let controller: NSViewController
+    /// A sidebar group title. A title row shows above the first page of each new group. Pages with no
+    /// group (the default) show no title. Keep the pages of one group next to each other.
+    public let group: String?
 
-    public init(_ title: String, symbol: String, controller: NSViewController) {
+    public init(_ title: String, symbol: String, group: String? = nil, controller: NSViewController) {
         self.title = title
         self.symbol = symbol
+        self.group = group
         self.controller = controller
     }
 }
@@ -126,11 +130,33 @@ private final class SettingsSplitViewController: NSSplitViewController {
 
 @MainActor
 private final class SettingsSidebarController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+    /// One table row: a group title or a page (by index into `pages`).
+    private enum Row: Equatable {
+        case header(String)
+        case page(Int)
+    }
+
     var pages: [SettingsPage] = [] {
-        didSet { table.reloadData() }
+        didSet {
+            rows = Self.rows(for: pages)
+            table.reloadData()
+        }
     }
     var onSelect: (Int) -> Void = { _ in }
     private let table = NSTableView()
+    private var rows: [Row] = []
+
+    /// A title row goes above the first page of each group, when the page names one.
+    private static func rows(for pages: [SettingsPage]) -> [Row] {
+        var result: [Row] = []
+        var current: String?
+        for (index, page) in pages.enumerated() {
+            if let group = page.group, group != current { result.append(.header(group)) }
+            current = page.group
+            result.append(.page(index))
+        }
+        return result
+    }
 
     override func loadView() {
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("page"))
@@ -154,14 +180,47 @@ private final class SettingsSidebarController: NSViewController, NSTableViewData
         _ = view
         // The table has no rows until it has loaded once; selecting before
         // that is a no-op and the detail stays blank.
-        if table.numberOfRows != pages.count { table.reloadData() }
-        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-        if table.selectedRow == index { onSelect(index) }
+        if table.numberOfRows != rows.count { table.reloadData() }
+        guard let row = rows.firstIndex(of: .page(index)) else { return }
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        if table.selectedRow == row { onSelect(index) }
     }
 
-    func numberOfRows(in tableView: NSTableView) -> Int { pages.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+    func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+        if case .header = rows[row] { return true }
+        return false
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        if case .page = rows[row] { return true }
+        return false
+    }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        if case .header(let title) = rows[row] {
+            let identifier = NSUserInterfaceItemIdentifier("SidebarGroup")
+            let cell = tableView.makeView(withIdentifier: identifier, owner: nil) as? NSTableCellView ?? {
+                let cell = NSTableCellView()
+                cell.identifier = identifier
+                let text = NSTextField(labelWithString: "")
+                text.translatesAutoresizingMaskIntoConstraints = false
+                text.font = .systemFont(ofSize: 11, weight: .semibold)
+                text.textColor = .secondaryLabelColor
+                cell.addSubview(text)
+                cell.textField = text
+                NSLayoutConstraint.activate([
+                    text.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+                    text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                    text.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+                ])
+                return cell
+            }()
+            cell.textField?.stringValue = title
+            return cell
+        }
+        guard case .page(let pageIndex) = rows[row] else { return nil }
         let identifier = NSUserInterfaceItemIdentifier("SidebarRow")
         let cell = tableView.makeView(withIdentifier: identifier, owner: nil) as? NSTableCellView ?? {
             let cell = NSTableCellView()
@@ -185,7 +244,7 @@ private final class SettingsSidebarController: NSViewController, NSTableViewData
             ])
             return cell
         }()
-        let page = pages[row]
+        let page = pages[pageIndex]
         cell.textField?.stringValue = page.title
         cell.imageView?.image = NSImage(systemSymbolName: page.symbol, accessibilityDescription: page.title)?
             .withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
@@ -193,7 +252,8 @@ private final class SettingsSidebarController: NSViewController, NSTableViewData
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        guard table.selectedRow >= 0 else { return }
-        onSelect(table.selectedRow)
+        guard table.selectedRow >= 0, rows.indices.contains(table.selectedRow),
+              case .page(let index) = rows[table.selectedRow] else { return }
+        onSelect(index)
     }
 }
