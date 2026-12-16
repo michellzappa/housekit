@@ -46,14 +46,38 @@ open class SettingsForm: NSViewController {
 
     // MARK: - Rows
 
+    private var lastHeader: NSStackView?
+    private var lastInfoButton: SettingsInfoButton?
+
     /// Bold section title spanning both columns.
     public func section(_ title: String) {
         let header = Self.label(title, font: .systemFont(ofSize: 13, weight: .semibold))
-        grid.addRow(with: [header, NSGridCell.emptyContentView])
+        let stack = NSStackView(views: [header])
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 6
+        grid.addRow(with: [stack, NSGridCell.emptyContentView])
         let row = grid.row(at: grid.numberOfRows - 1)
         row.mergeCells(in: NSRange(location: 0, length: 2))
         row.cell(at: 0).xPlacement = .leading
         if grid.numberOfRows > 1 { row.topPadding = 16 }
+        lastHeader = stack
+        lastInfoButton = nil
+    }
+
+    /// Background text for the section above, in a popover behind an info button next to its
+    /// title. Use it for text that explains and does not tell the person what to do next
+    /// (`note` keeps that). A second call adds a paragraph to the same popover. Without a section
+    /// above, it falls back to `note`.
+    public func info(_ text: String) {
+        guard let header = lastHeader else { return note(text) }
+        if let button = lastInfoButton {
+            button.text += "\n\n" + text
+        } else {
+            let button = SettingsInfoButton(text: text)
+            header.addArrangedSubview(button)
+            lastInfoButton = button
+        }
     }
 
     /// `label | views…` laid out horizontally.
@@ -212,4 +236,56 @@ private final class StepperTarget: NSObject {
 /// Top-left origin so a short form sits at the top of its scroll view.
 private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
+}
+
+/// The info button of a section title: a small `info.circle` that opens a popover with the text.
+@MainActor
+final class SettingsInfoButton: NSButton {
+    var text: String
+    private var popover: NSPopover?
+
+    init(text: String) {
+        self.text = text
+        super.init(frame: .zero)
+        image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "More information")
+        symbolConfiguration = .init(pointSize: 12, weight: .regular)
+        imagePosition = .imageOnly
+        isBordered = false
+        contentTintColor = .secondaryLabelColor
+        setButtonType(.momentaryChange)
+        toolTip = "More information"
+        setAccessibilityLabel("More information")
+        target = self
+        action = #selector(toggle)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func toggle() {
+        if let popover, popover.isShown {
+            popover.close()
+            return
+        }
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .systemFont(ofSize: 12)
+        label.preferredMaxLayoutWidth = 320
+        label.translatesAutoresizingMaskIntoConstraints = false
+        let controller = NSViewController()
+        let container = NSView()
+        container.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: container.topAnchor, constant: 12),
+            label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -12),
+            label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14),
+            label.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -14),
+            label.widthAnchor.constraint(equalToConstant: 320)
+        ])
+        controller.view = container
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = controller
+        popover.show(relativeTo: bounds, of: self, preferredEdge: .maxY)
+        self.popover = popover
+    }
 }
