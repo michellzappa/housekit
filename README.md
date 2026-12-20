@@ -43,6 +43,17 @@ here, tag a new release, then move each app's pin on purpose.
   gets the right offer.
   `StatusMenu.appendStandardTail(updates:)` adds "Check for Updates…".
 
+**Rating prompt** — the factory rating standard (`michellzappa/factory` `standards/ratings.md`).
+- `HouseKitCore` (Foundation only; iOS, macOS, watchOS) — `RatingPromptController`: pacing
+  (3 days installed, 5 events, 2 active days, 60 days between asks, 24 hours quiet after an
+  error), a 1.5 s settle delay that restarts on each new event, `cancelPending()` for undo.
+  Device-local state in `UserDefaults`. It never asks in XCTest, and on macOS only when
+  the app passes its own `isSuppressed`.
+- `HouseKitUI` (iOS, macOS) — `RatingPromptController.native()`: the same controller with the
+  StoreKit `AppStore.requestReview(in:)` call. Wire it with `noteLaunch()` at launch,
+  `recordSatisfaction()` at the app's satisfaction moment and `recordError()` on a
+  user-facing error. No sentiment gate, no "5 stars" copy.
+
 **Releases** — `.github/workflows/release-mac.yml` is the one release
 definition for the Mac apps (build, sign, notarize, GitHub Release, Sparkle
 appcast). See [docs/releasing.md](docs/releasing.md). Keys:

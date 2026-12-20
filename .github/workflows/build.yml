@@ -10,3 +10,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and test
         run: swift build && swift test
+      - name: Build the rating prompt for iOS and watchOS
+        run: |
+          xcodebuild build -scheme HouseKitUI -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+          xcodebuild build -scheme HouseKitCore -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO
